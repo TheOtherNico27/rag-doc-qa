@@ -1,0 +1,40 @@
+/* app/globals.css */
+@import "tailwindcss";
+
+:root {
+  /* The Vercel palette: near-black, near-white, one restrained accent. */
+  --background: #0a0a0a;        /* not pure black — slightly softer, like Vercel */
+  --foreground: #ededed;        /* near-white, not harsh #fff */
+  --muted: #888888;             /* secondary text */
+  --border: rgba(255, 255, 255, 0.08);  /* the SUBTLE border (not 0.15!) */
+  --card: #0f0f0f;              /* cards sit just above the background */
+  --accent: #ffffff;            /* primary action = white-on-black, not blue */
+}
+
+* {
+  border-color: var(--border);
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-geist-sans), sans-serif;
+  /* The signature dot grid — radial-gradient at low opacity. THIS is the
+     instantly-recognizable Vercel touch. */
+  background-image: radial-gradient(
+    circle at 1px 1px,
+    rgba(255, 255, 255, 0.04) 1px,
+    transparent 0
+  );
+  background-size: 32px 32px;
+}
+
+/* Tight letter-spacing on headings — the -0.04em the research called out. */
+h1 {
+  letter-spacing: -0.04em;
+}
+
+/* Utility for monospace technical data (scores, page numbers). */
+.mono {
+  font-family: var(--font-geist-mono), monospace;
+}
