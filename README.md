@@ -85,7 +85,12 @@ OLLAMA_MODEL=llama3.1:8b
 OLLAMA_EMBED_MODEL=nomic-embed-text
 ```
 
-> Running on a lower-memory machine? Point `OLLAMA_MODEL` at a smaller model (e.g. `llama3.2`) — the code is unchanged, just the config.
+> Running on a lower-memory machine? Use a smaller model — pull it first, then point the config at it. For example:
+> ```
+> ollama pull llama3.2
+> ```
+> then set `OLLAMA_MODEL=llama3.2` in `.env.local`. Your application code doesn't change — only which model Ollama loads.
+
 
 **4. Run it**
 
