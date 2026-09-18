@@ -8,7 +8,7 @@ const OLLAMA_URL = process.env.OLLAMA_URL ?? "http://localhost:11434";
 // A SEPARATE env var for the embedding model — it's a different model from
 // the answer LLM, with a different job. Keeping them separate means you can
 // swap either independently.
-const EMBED_MODEL = process.env.OLLAMA_EMBED_MODEL ?? "nomic-embed-text";
+const EMBED_MODEL = process.env.OLLAMA_EMBEDDING_MODEL ?? "nomic-embed-text";
 
 // Embed ONE piece of text -> one vector (array of 768 numbers for nomic).
 export async function embedText(text: string): Promise<number[]> {

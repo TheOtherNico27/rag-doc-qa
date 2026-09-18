@@ -25,7 +25,16 @@ export default function RootLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en">
-      <body className={`${geistSans.variable} ${geistMono.variable}`}>
+      {/* Browser extensions routinely mutate <body> before React hydrates
+          (this one injects style="isolation:isolate"). React compares the
+          live DOM against its own output and reports a mismatch that no
+          change to this component can prevent. suppressHydrationWarning
+          applies to THIS element only — its own attributes and text, not
+          its children — so genuine mismatches inside the app still warn. */}
+      <body
+        className={`${geistSans.variable} ${geistMono.variable}`}
+        suppressHydrationWarning
+      >
         {children}
       </body>
     </html>
