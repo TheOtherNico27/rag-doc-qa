@@ -43,4 +43,5 @@ vector-store.json
 *.tsbuildinfo
 next-env.d.ts
 .claude/settings.local.json
+.claude/rules/
 
