@@ -99,6 +99,29 @@ describe("buildPrompt", () => {
     expect(prompt).toContain("Do not use outside knowledge");
   });
 
+  it("never claims the source headers are above the instructions", () => {
+    // The Context block is assembled AFTER the instruction text, so the headers
+    // are always below it. The instruction used to say "in that source's header
+    // above", which both contradicted the opening "the context provided below"
+    // and pointed the model away from the headers it was told to read.
+    //
+    // No legitimate wording needs the word "above" at all now, so the assertion
+    // is the blunt one: the instruction block must not contain it. A narrower
+    // "header ... above" pattern would miss the equally plausible regression
+    // "the page number shown above in that source's header".
+    const prompt = buildPrompt("anything?", [source(1)]);
+    const contextIndex = prompt.indexOf("Context:");
+
+    // Guard the slice. Without this, renaming the marker makes indexOf return
+    // -1, "instructions" silently becomes the whole prompt minus one character,
+    // and both assertions below start passing for entirely the wrong reason.
+    expect(contextIndex).toBeGreaterThan(0);
+    const instructions = prompt.slice(0, contextIndex);
+
+    expect(instructions).toContain("provided below");
+    expect(instructions).not.toMatch(/\babove\b/i);
+  });
+
   it("still asks for inline citations", () => {
     // The fix was to stop the model copying a literal page number, not to drop
     // prose citations altogether.
