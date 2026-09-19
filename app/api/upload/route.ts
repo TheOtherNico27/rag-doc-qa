@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { extractText, getDocumentProxy } from "unpdf";
 import { chunkDocument } from "@/lib/chunking";
 import { embedTexts } from "@/lib/embeddings";
-import { addChunks, clear, size } from "@/lib/vectorStore";
+import { replaceStore, size } from "@/lib/vectorStore";
 
 export async function POST(request: Request) {
   try {
@@ -33,11 +33,14 @@ export async function POST(request: Request) {
     const chunkTexts = chunks.map((c) => c.text);
     const vectors = await embedTexts(chunkTexts);
 
-    // NEW: clear any previously-ingested document, then store this one.
-    // (v1 handles one document at a time — clearing prevents old chunks
-    //  from contaminating answers about the new document.)
-    clear();
-    addChunks(chunks, vectors);
+    // Swap in this document, replacing any previously-ingested one. (v1 handles
+    // one document at a time — replacing prevents old chunks from contaminating
+    // answers about the new document.)
+    //
+    // One call, not a clear() followed by an add(): those were two separate
+    // writes, and a failure landing between them would have left the store empty
+    // rather than leaving the previous document intact.
+    replaceStore(chunks, vectors);
 
     return NextResponse.json({
       fileName: file.name,
