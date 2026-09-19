@@ -17,8 +17,14 @@ export interface Chunk {
   chunkIndex: number; // position of this chunk in the whole document (for reference)
 }
 
-// Split ONE page's text into overlapping chunks, tagging each with its page.
-function chunkPage(pageText: string, pageNumber: number): string[] {
+// Split ONE page's text into overlapping chunks. It returns BARE STRINGS: the
+// page number is attached by chunkDocument below, which is the only place that
+// knows it. This used to take a pageNumber it never read, so the signature
+// claimed a responsibility the body did not have. tsc stayed quiet about that —
+// this project does not enable noUnusedParameters, and strict does not imply it
+// — so the only thing that ever complained was ESLint, and only as a warning.
+// Dropping the parameter makes the type say what the function actually does.
+function chunkPage(pageText: string): string[] {
   const chunks: string[] = [];
   const cleaned = pageText.trim();
 
@@ -54,7 +60,7 @@ export function chunkDocument(pages: string[]): Chunk[] {
 
   pages.forEach((pageText, i) => {
     const pageNumber = i + 1; // unpdf array is 0-based; pages are 1-based
-    const pageChunks = chunkPage(pageText, pageNumber);
+    const pageChunks = chunkPage(pageText);
 
     pageChunks.forEach((text) => {
       allChunks.push({ text, page: pageNumber, chunkIndex: globalIndex });
