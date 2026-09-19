@@ -25,6 +25,7 @@ const fsState = vi.hoisted(() => ({
   reads: 0, // counts readFileSync, to prove we do NOT re-read needlessly
   statError: null as string | null, // e.g. "EBUSY" — a lock, not a missing file
   readError: null as string | null, // bytes unreadable right now, but still valid
+  unlinkError: null as string | null, // delete refused for a reason other than ENOENT
 }));
 
 // Build the kind of error Node throws from fs, which carries a `code`.
@@ -39,7 +40,7 @@ function fsError(code: string): NodeJS.ErrnoException {
 // undefined and failing somewhere confusing at runtime.
 type MockedFs = Pick<
   typeof import("fs"),
-  "existsSync" | "readFileSync" | "writeFileSync" | "statSync"
+  "existsSync" | "readFileSync" | "writeFileSync" | "statSync" | "unlinkSync"
 >;
 
 vi.mock("fs", (): MockedFs => ({
@@ -61,6 +62,14 @@ vi.mock("fs", (): MockedFs => ({
     if (fsState.file === null) throw fsError("ENOENT");
     return { mtimeMs: fsState.mtimeMs, size: fsState.file.length };
   }) as unknown as MockedFs["statSync"],
+  // Real unlinkSync throws ENOENT when there is nothing to delete, which
+  // clearStoredDocument() must treat as success rather than failure.
+  unlinkSync: (() => {
+    if (fsState.unlinkError) throw fsError(fsState.unlinkError);
+    if (fsState.file === null) throw fsError("ENOENT");
+    fsState.file = null;
+    fsState.mtimeMs += 1000;
+  }) as unknown as MockedFs["unlinkSync"],
   writeFileSync: (_path: unknown, data: unknown) => {
     if (fsState.failWrites) throw new Error("EACCES: simulated write failure");
     fsState.writes.push(String(data));
@@ -102,6 +111,7 @@ beforeEach(() => {
   fsState.reads = 0;
   fsState.statError = null;
   fsState.readError = null;
+  fsState.unlinkError = null;
   delete process.env.OLLAMA_EMBEDDING_MODEL;
 });
 
@@ -378,6 +388,76 @@ describe("loading from disk", () => {
     expect(store.size()).toBe(0);
     expect(quiet).toHaveBeenCalled();
     quiet.mockRestore();
+  });
+});
+
+describe("clearStoredDocument", () => {
+  // Called once per server start from instrumentation.ts, so a restart is
+  // indistinguishable from a first-ever run instead of quietly still holding the
+  // last document.
+
+  it("empties the store and removes the file", async () => {
+    const store = await loadStore();
+    store.replaceStore([chunk(0)], [[1, 0, 0]]);
+    expect(store.size()).toBe(1);
+
+    store.clearStoredDocument();
+
+    expect(store.size()).toBe(0);
+    expect(fsState.file).toBeNull();
+  });
+
+  it("is a no-op when there is no file yet", async () => {
+    // A first-ever boot is the normal case, not an error: unlinkSync throws
+    // ENOENT and that has to count as success.
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    const store = await loadStore();
+
+    expect(() => store.clearStoredDocument()).not.toThrow();
+
+    expect(store.size()).toBe(0);
+    expect(quiet).not.toHaveBeenCalled(); // ENOENT is not worth logging
+    quiet.mockRestore();
+  });
+
+  it("does not take the server down when the delete is refused", async () => {
+    // Startup must not fail over this. The worst case is that a document
+    // survives the restart, which is exactly the old behaviour.
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    const store = await loadStore();
+    store.replaceStore([chunk(0)], [[1, 0, 0]]);
+    fsState.unlinkError = "EPERM";
+
+    expect(() => store.clearStoredDocument()).not.toThrow();
+
+    expect(quiet).toHaveBeenCalled();
+    quiet.mockRestore();
+  });
+
+  it("leaves a later upload working normally", async () => {
+    // The clear must not wedge the store — uploading after it has to behave
+    // exactly like uploading on a fresh install.
+    const store = await loadStore();
+    store.replaceStore([chunk(0)], [[1, 0, 0]]);
+    store.clearStoredDocument();
+
+    store.replaceStore([chunk(5)], [[0, 1, 0]]);
+
+    expect(store.size()).toBe(1);
+    expect(store.search([0, 1, 0])[0].text).toBe("chunk 5");
+  });
+
+  it("is visible to another module copy, which is the point", async () => {
+    // instrumentation.ts runs in the server process; the route bundles each hold
+    // their own copy of this module and can only see the FILE. So the delete has
+    // to be observable through a fresh load, not just in local state.
+    const first = await loadStore();
+    first.replaceStore([chunk(0)], [[1, 0, 0]]);
+    first.clearStoredDocument();
+
+    const second = await loadStore();
+
+    expect(second.size()).toBe(0);
   });
 });
 

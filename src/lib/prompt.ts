@@ -16,9 +16,24 @@ export function buildPrompt(question: string, chunks: SearchResult[]): string {
   //  - "only on the context" = the grounding constraint
   //  - "If the answer is not in the context, say so" = decline, don't hallucinate
   //  - "cite the source/page" = enables inline citations in the answer
+  //
+  // NOTE THE ABSENCE OF A WORKED EXAMPLE, which is deliberate and was learned
+  // the hard way. This instruction used to end "cite its page number like
+  // (page 3)", and the model duly answered "C (page 3)" about a TWO-page
+  // document. It was not reasoning about the page at all — it copied the number
+  // out of the example. Any literal page number here is a number the model can
+  // echo, so the instruction now contains no digits and points at the
+  // [Source N — page X] headers instead, which are built from the retrieved
+  // chunks and are therefore always right for the document in hand.
+  // prompt.test.ts enforces this: it fails if the prompt ever mentions a page
+  // that is not one of the chunks'.
+  //
+  // Cosmetic rather than load-bearing — the page numbers the UI shows come from
+  // retrieval and are never parsed out of the model's prose — but a wrong number
+  // sitting beside a right one undermines trust in both.
   return `You are a helpful assistant answering questions about a document. Answer the question based ONLY on the context provided below.
 
-If the answer is not contained in the context, say "I couldn't find that in the document." Do not use outside knowledge. When you use information from a source, cite its page number like (page 3).
+If the answer is not contained in the context, say "I couldn't find that in the document." Do not use outside knowledge. When you use information from a source, cite it with the page number shown in that source's header above, in parentheses. Use only page numbers that appear in those headers — never infer or invent one.
 
 Context:
 ${context}

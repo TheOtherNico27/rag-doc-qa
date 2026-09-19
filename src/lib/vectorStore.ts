@@ -6,7 +6,7 @@
 
 import { Chunk } from "./chunking";
 import { EMBED_MODEL } from "./embeddings";
-import { readFileSync, writeFileSync, statSync } from "fs";
+import { readFileSync, writeFileSync, statSync, unlinkSync } from "fs";
 import { join } from "path";
 
 export interface StoredChunk extends Chunk {
@@ -364,6 +364,38 @@ export function replaceStore(chunks: Chunk[], embeddings: number[][]): void {
   } catch {
     loadedStamp = null;
   }
+}
+
+// Throw away the persisted document entirely, file and all.
+//
+// Called once per server start (see instrumentation.ts at the project root).
+// The app is a single-document Q&A tool: the browser already shows "Choose File"
+// on a fresh load, but the store used to survive a restart, so the server would
+// quietly still be holding the previous document and would happily answer
+// questions about a PDF the user never uploaded in this session. This makes the
+// server agree with what the page is telling them.
+//
+// Deleting rather than writing an empty store is deliberate: it makes "no
+// document" and "no file" the same state, so a restart is indistinguishable from
+// a first-ever run, and every reader already handles a missing file
+// (currentStamp returns null, loadFromDisk clears). A missing file is therefore
+// the normal case here, not an error — ENOENT is success.
+export function clearStoredDocument(): void {
+  try {
+    unlinkSync(STORE_PATH);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== "ENOENT") {
+      // Deliberately not fatal. The worst outcome is that a document survives
+      // the restart, which is exactly the behaviour we had before this existed —
+      // not worth refusing to start the server over.
+      console.error("Could not clear the stored document:", err);
+    }
+  }
+
+  store = [];
+  storeModel = null;
+  storeDimension = null;
+  loadedStamp = null;
 }
 
 export function size(): number {
